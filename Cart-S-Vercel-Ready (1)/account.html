@@ -1,0 +1,168 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Account â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="wrap section" style="max-width:800px;">
+  <div id="accountRoot"></div>
+</div>
+
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+let currentUser = null;
+
+(async function(){
+  await initChrome(null);
+  currentUser = await loadUser();
+  renderAccount();
+})();
+
+async function renderAccount(){
+  const root = document.getElementById('accountRoot');
+  const savedEmail = (await Storage.get('carts:last-email', false)) || (currentUser ? currentUser.email : '');
+  
+  if(!currentUser){
+    root.innerHTML = `
+      <div class="view-enter">
+        <h2 style="margin-bottom:6px;">My Account &amp; Orders</h2>
+        <p style="color:var(--ink-50);font-size:13.5px;margin-bottom:26px;">Sign in to view your orders, saved addresses, and express checkout profile.</p>
+
+        <div class="panel-write" style="background:var(--cloud);border-radius:18px;padding:26px;margin-bottom:30px;text-align:center;">
+          <div style="width:56px;height:56px;background:#fff;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);">
+            ${icon('user')}
+          </div>
+          <h3 style="font-size:18px;margin-bottom:6px;">Sign In to Your Account</h3>
+          <p style="font-size:13px;color:var(--ink-50);max-width:380px;margin:0 auto 18px;">Access your past purchases, track active packages in real time, and manage delivery locations.</p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button class="btn btn-primary clickable" onclick="openAuthModal({ onSuccess: onLoggedIn })">Sign In / Register</button>
+            <button class="btn btn-ghost clickable" onclick="doDemoSignIn().then(onLoggedIn)">${icon('sparkle')} Demo Account</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <h4 style="font-size:15px;margin-bottom:12px;">Quick Order Lookup by Email</h4>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px;">
+          <input id="guestEmailInput" placeholder="you@example.com" value="${escapeHtml(savedEmail)}" style="flex:1;min-width:220px;padding:12px 14px;border-radius:9px;border:1.5px solid var(--line);font-size:14px;">
+          <button class="btn btn-accent clickable" onclick="lookupByEmail()">Show Orders</button>
+        </div>
+        <div id="ordersList"></div>
+      </div>
+    `;
+    if(savedEmail) renderOrdersForEmail(savedEmail);
+  } else {
+    root.innerHTML = `
+      <div class="view-enter">
+        <!-- Customer Profile Card -->
+        <div style="background:linear-gradient(135deg,#12141C 0%,#1F2937 100%);color:#fff;border-radius:20px;padding:26px;margin-bottom:30px;box-shadow:var(--shadow-lg);">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+            <div style="display:flex;align-items:center;gap:16px;">
+              <div style="width:60px;height:60px;border-radius:50%;background:var(--blue-bright);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;">
+                ${escapeHtml(currentUser.name.charAt(0).toUpperCase())}
+              </div>
+              <div>
+                <h3 style="color:#fff;font-size:20px;margin-bottom:2px;">${escapeHtml(currentUser.name)}</h3>
+                <div style="font-size:13px;color:rgba(255,255,255,0.7);">${escapeHtml(currentUser.email)} ${currentUser.phone ? 'Â· ' + escapeHtml(currentUser.phone) : ''}</div>
+              </div>
+            </div>
+            <button class="btn btn-ghost clickable" onclick="doLogout()" style="color:#fff;border-color:rgba(255,255,255,0.3);padding:8px 16px;font-size:12.5px;">
+              ${icon('logout')} Sign Out
+            </button>
+          </div>
+          
+          ${currentUser.addresses && currentUser.addresses.length > 0 ? `
+            <div style="margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.12);font-size:12.5px;color:rgba(255,255,255,0.85);display:flex;align-items:center;gap:8px;">
+              ${icon('pin')} <span>Default Address: ${escapeHtml(currentUser.addresses[0].line1)}, ${escapeHtml(currentUser.addresses[0].city)} ${escapeHtml(currentUser.addresses[0].pincode)}</span>
+            </div>
+          ` : ''}
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+          <h3>Your Order History</h3>
+          <button class="btn btn-ghost btn-sm clickable" onclick="renderOrdersForEmail(currentUser.email)">${icon('refresh')} Refresh</button>
+        </div>
+
+        <div id="ordersList"></div>
+      </div>
+    `;
+    renderOrdersForEmail(currentUser.email);
+  }
+}
+
+async function onLoggedIn(user){
+  currentUser = user;
+  renderAccount();
+  renderHeader();
+}
+
+async function doLogout(){
+  await logoutUser();
+  currentUser = null;
+  toast('You have signed out.');
+  renderAccount();
+  renderHeader();
+}
+
+async function lookupByEmail(){
+  const email = document.getElementById('guestEmailInput')?.value.trim().toLowerCase();
+  if(!email){ toast('Enter an email address first.'); return; }
+  await Storage.set('carts:last-email', email, false);
+  renderOrdersForEmail(email);
+}
+
+async function renderOrdersForEmail(email){
+  const root = document.getElementById('ordersList');
+  if(!root) return;
+  const all = await loadOrders();
+  const orders = all.filter(o => o.email.toLowerCase() === email.toLowerCase()).sort((a,b) => b.placedAt - a.placedAt);
+  
+  if(orders.length === 0){
+    root.innerHTML = `
+      <div class="empty" style="background:var(--cloud);border-radius:14px;padding:36px 20px;">
+        ${icon('box')}
+        <div style="font-weight:600;font-size:15px;margin-top:6px;">No orders found for this email.</div>
+        <p style="font-size:12.5px;color:var(--ink-50);margin-top:4px;">When you purchase with ${escapeHtml(email)}, your tracking status appears here.</p>
+        <a href="index.html" class="btn btn-primary btn-sm clickable" style="margin-top:14px;">Browse Catalog</a>
+      </div>`;
+    return;
+  }
+
+  root.innerHTML = orders.map(o => {
+    const prog = orderProgress(o);
+    const isDone = prog.status === 'Delivered';
+    return `
+      <a href="track-order.html?id=${o.id}" class="cart-row card-3d clickable" style="grid-template-columns:1fr auto;text-decoration:none;margin-bottom:14px;border-radius:14px;border:1px solid var(--line);">
+        <div>
+          <div style="font-family:var(--font-mono);font-size:12px;color:var(--blue);font-weight:700;">${o.id} Â· ${fmtDate(o.placedAt)}</div>
+          <div style="font-weight:600;font-size:14.5px;margin:4px 0;">${o.items.map(i=>escapeHtml(i.name)).join(', ')}</div>
+          <div style="font-size:12.5px;color:var(--ink-50);">
+            ${o.items.length} item${o.items.length===1?'':'s'} Â· Total: <b>${money(o.total)}</b> (${o.payMethod ? o.payMethod.toUpperCase() : 'CARD'})
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <span class="chip active" style="background:${isDone?'var(--ok-bg)':'var(--cloud)'};color:${isDone?'var(--ok)':'var(--blue)'};border-color:${isDone?'var(--ok)':'var(--blue)'};">
+            ${prog.status}
+          </span>
+          <div style="font-size:11.5px;color:var(--ink-50);margin-top:6px;">Track live âž”</div>
+        </div>
+      </a>
+    `;
+  }).join('');
+  init3DTilt();
+}
+</script>
+</body>
+</html>
+

@@ -1,0 +1,155 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your Cart â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="wrap section">
+  <h2 style="margin-bottom:22px;">Your Shopping Cart</h2>
+  <div id="cartRoot"></div>
+</div>
+
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+let cartPromo = null;
+
+(async function(){
+  await initChrome(null);
+  render();
+})();
+
+async function render(){
+  const items = await loadCart();
+  const root = document.getElementById('cartRoot');
+  if(items.length===0){
+    root.innerHTML = `
+      <div class="empty view-enter">
+        ${icon('empty')}
+        <div style="font-size:16px;font-weight:600;margin-top:6px;">Your cart is empty.</div>
+        <p style="font-size:13px;color:var(--ink-50);margin-top:4px;">Explore our catalog of footwear, apparel, and accessories.</p>
+        <a href="index.html" class="btn btn-primary btn-sm clickable" style="margin-top:16px;">Start Shopping</a>
+      </div>`;
+    return;
+  }
+  const rows = items.map(i=>({...i, product:productById(i.productId)})).filter(i=>i.product);
+  const subtotal = rows.reduce((s,i)=>s+i.product.price*i.qty,0);
+  const shipping = subtotal>=1999 || subtotal===0 ? 0 : 99;
+  let discount = 0;
+  if(cartPromo === 'CARTS200') discount = 200;
+  if(cartPromo === 'ELAN10') discount = Math.round(subtotal * 0.1);
+  const total = Math.max(0, subtotal + shipping - discount);
+
+  root.innerHTML = `
+    <div class="cart-layout view-enter" style="display:grid;grid-template-columns:1fr 360px;gap:36px;align-items:start;">
+      <div>
+        ${rows.map((i,idx)=>`
+          <div class="cart-row card-3d">
+            <a href="product.html?id=${i.product.id}" class="cart-thumb clickable">${artFor(i.product)}</a>
+            <div>
+              <a href="product.html?id=${i.product.id}" class="cart-name clickable">${escapeHtml(i.product.name)}</a>
+              <div class="cart-meta">Size: <b>${i.size}</b> Â· ${CATEGORY_META[i.product.cat]?CATEGORY_META[i.product.cat].label:i.product.cat}</div>
+              <div class="qty-box" style="margin-top:10px;">
+                <button class="clickable" onclick="changeQty(${idx},-1)">âˆ’</button>
+                <span>${i.qty}</span>
+                <button class="clickable" onclick="changeQty(${idx},1)">+</button>
+              </div>
+              <div class="cart-remove clickable" onclick="removeItem(${idx})" style="display:inline-flex;align-items:center;gap:4px;margin-top:10px;">
+                ${icon('trash')} Remove
+              </div>
+            </div>
+            <div></div>
+            <div class="cart-price-col" style="font-weight:800;font-size:16px;">${money(i.product.price*i.qty)}</div>
+          </div>
+        `).join('')}
+      </div>
+      
+      <div class="summary-box" style="border-radius:18px;border:1px solid var(--line);box-shadow:var(--shadow);">
+        <h4 style="font-size:16px;margin-bottom:14px;">Order Summary</h4>
+        <div class="summary-line"><span>Subtotal</span><span>${money(subtotal)}</span></div>
+        <div class="summary-line"><span>Shipping</span><span>${shipping===0?'<b style="color:var(--ok);">FREE</b>':money(shipping)}</span></div>
+        ${shipping>0?`<div style="font-size:12px;color:var(--ink-50);margin-top:-8px;margin-bottom:12px;">Add ${money(1999-subtotal)} more for Free Express Shipping.</div>`:''}
+        
+        <div class="promo-row" style="margin:14px 0;">
+          <input id="promoInput" placeholder="Promo code (CARTS200)" value="${cartPromo||''}" style="font-family:var(--font-mono);text-transform:uppercase;">
+          <button class="btn btn-ghost btn-sm clickable" onclick="applyPromo()">${cartPromo?'Remove':'Apply'}</button>
+        </div>
+        ${discount>0?`<div class="summary-line" style="color:var(--ok);font-weight:700;"><span>Promo (${cartPromo})</span><span>-${money(discount)}</span></div>`:''}
+        
+        <div class="summary-line total" style="border-top:1px solid var(--line);padding-top:12px;font-size:17px;">
+          <span>Estimated Total</span>
+          <span>${money(total)}</span>
+        </div>
+        
+        <button class="btn btn-accent btn-block clickable" onclick="proceedCheckout()" style="margin-top:18px;font-size:15px;">
+          Proceed to Checkout âž”
+        </button>
+        <div style="font-size:11.5px;text-align:center;color:var(--ink-50);margin-top:10px;">
+          ${icon('shield')} 256-bit encrypted secure checkout
+        </div>
+      </div>
+    </div>
+  `;
+  init3DTilt();
+}
+
+async function changeQty(idx, delta){
+  const items = await loadCart();
+  items[idx].qty = Math.max(1, items[idx].qty+delta);
+  await saveCart(items);
+  render();
+  renderHeader(null);
+}
+
+async function removeItem(idx){
+  const items = await loadCart();
+  items.splice(idx,1);
+  await saveCart(items);
+  toast('Item removed from cart');
+  render();
+  renderHeader(null);
+}
+
+function applyPromo(){
+  if(cartPromo){
+    cartPromo = null;
+    toast('Promo code removed');
+    render();
+    return;
+  }
+  const code = (document.getElementById('promoInput')?.value || '').trim().toUpperCase();
+  if(code === 'CARTS200' || code === 'ELAN10'){
+    cartPromo = code;
+    toast('Promo code applied successfully!');
+  } else {
+    toast('Invalid code. Try CARTS200 for â‚¹200 off');
+  }
+  render();
+}
+
+async function proceedCheckout(){
+  const user = await loadUser();
+  if(!user){
+    openAuthModal({
+      title: 'Sign In to Checkout',
+      subtitle: 'Fast, secure checkout with saved addresses',
+      onSuccess: () => { location.href = 'checkout.html'; }
+    });
+  } else {
+    location.href = 'checkout.html';
+  }
+}
+</script>
+</body>
+</html>
+

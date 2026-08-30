@@ -1,0 +1,357 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Product Details â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="wrap section">
+  <div id="notFound" style="display:none;" class="empty"></div>
+  <div id="pdRoot"></div>
+</div>
+
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+const q = new URLSearchParams(location.search);
+let productId = q.get('id');
+let product = null;
+let selectedSize = null;
+let activeTab = 'desc';
+let myRating = 0;
+let cachedReviews = [];
+let cachedAvgRating = 4.5;
+
+(async function initPage(){
+  await initChrome(null);
+  
+  // If no ID passed in URL, default to first product
+  if(!productId && PRODUCTS.length > 0){
+    productId = PRODUCTS[0].id;
+  }
+
+  product = productById(productId) || PRODUCTS[0];
+
+  if(!product){
+    const nf = document.getElementById('notFound');
+    if(nf){
+      nf.style.display = 'block';
+      nf.innerHTML = `${icon('empty')}<div style="font-size:16px;font-weight:600;margin-top:8px;">Product not found.</div><a href="index.html" class="btn btn-primary btn-sm clickable" style="margin-top:14px;">Browse Catalog</a>`;
+    }
+    return;
+  }
+
+  // Pre-select first size if available
+  const sizes = product.sizes && product.sizes.length ? product.sizes : ['6','7','8','9','10'];
+  if(sizes.length > 0) selectedSize = sizes[0];
+
+  cachedReviews = await loadReviews(product.id);
+  cachedAvgRating = cachedReviews.length 
+    ? (cachedReviews.reduce((s,r)=>s+(r.rating||5),0)/cachedReviews.length) 
+    : (product.rating || 4.5);
+
+  renderProductDOM();
+})();
+
+function renderProductDOM(){
+  const mrp = product.mrp || product.price;
+  const price = product.price;
+  const off = mrp > price ? Math.round((1 - price / mrp) * 100) : 0;
+  const monthlyEmi = Math.round(price / 3);
+  const catLabel = CATEGORY_META[product.cat] ? CATEGORY_META[product.cat].label : (product.cat || 'Footwear');
+  const sizes = product.sizes && product.sizes.length ? product.sizes : ['6','7','8','9','10'];
+
+  document.getElementById('pdRoot').innerHTML = `
+    <div class="pd-grid">
+      <!-- Left Column: Volumetric 360 Studio -->
+      <div>
+        <div id="galleryMain"></div>
+      </div>
+
+      <!-- Right Column: Details & Actions -->
+      <div>
+        <div class="pd-cat-label">${escapeHtml(catLabel)}${hasTag(product,'elan') ? ' Â· Ã‰lan â˜…' : ''}</div>
+        <h1 class="pd-title">${escapeHtml(product.name)}</h1>
+        <div class="pd-rating">
+          <span style="color:var(--amber);">${stars(cachedAvgRating)}</span> 
+          <span><b>${cachedAvgRating.toFixed(1)}</b> Â· ${cachedReviews.length} verified review${cachedReviews.length===1?'':'s'}</span>
+        </div>
+
+        <div class="pd-price-row">
+          <span class="pd-price">${money(price)}</span>
+          ${mrp > price ? `<span class="pd-mrp">${money(mrp)}</span><span class="pd-off">${off}% OFF</span>` : ''}
+        </div>
+
+        <!-- Size Picker -->
+        <div class="field" style="margin-top:18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label style="margin:0;font-weight:700;">Select Size</label>
+            <span style="font-size:12px;color:var(--ink-50);">Standard Indian Sizing</span>
+          </div>
+          <div class="size-grid" id="sizeGrid">
+            ${sizes.map(s=>`
+              <div class="size-opt clickable ${selectedSize===s?'sel':''}" data-s="${s}" onclick="pickSize('${s}')">
+                ${s}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div id="sizeErr"></div>
+
+        <!-- Action Buttons -->
+        <div class="pd-actions-row" style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-accent btn-buy-now clickable" id="buyBtn" onclick="doBuyNow()" style="flex:1;min-width:140px;font-size:15px;padding:13px 20px;">
+            ${icon('bolt')} Buy Now
+          </button>
+          <button class="btn btn-primary clickable" id="addBtn" onclick="doAddToCart()" style="flex:1;min-width:140px;font-size:15px;padding:13px 20px;">
+            ${icon('bag')} Add to Cart
+          </button>
+          <button class="btn btn-ghost icon-btn clickable" id="wishBtn" onclick="doWish()" style="width:48px;height:48px;border-radius:12px;flex-shrink:0;" title="Wishlist">
+            ${icon('heart')}
+          </button>
+        </div>
+
+        <!-- Payment Options & Perks -->
+        <div class="payment-perks-box" style="margin-top:22px;">
+          <div class="perks-head">
+            <h4>Payment Options &amp; Offers</h4>
+            <span class="emi-tag">EMI from ${money(monthlyEmi)}/mo</span>
+          </div>
+          <div class="perks-list">
+            <div class="perk-item">${icon('card')} <span><b>Credit / Debit Cards:</b> No-Cost EMI on all major banks</span></div>
+            <div class="perk-item">${icon('upi')} <span><b>UPI &amp; QR:</b> Instant checkout with GPay, PhonePe, Paytm</span></div>
+            <div class="perk-item">${icon('cash')} <span><b>Cash on Delivery:</b> Pay on doorstep delivery</span></div>
+          </div>
+          
+          <div class="coupon-box">
+            <div>
+              <div style="font-size:11px;font-weight:700;color:var(--ink-50);text-transform:uppercase;">Coupon Available</div>
+              <div class="coupon-code">CARTS200</div>
+            </div>
+            <div style="font-size:12px;color:var(--ok);font-weight:700;">Save â‚¹200 at checkout</div>
+          </div>
+
+          <div class="pincode-check">
+            <input id="pinCheckInput" placeholder="Enter 6-digit Pincode" maxlength="6" onkeydown="if(event.key==='Enter')checkDeliveryPin()">
+            <button class="btn btn-ghost btn-sm clickable" onclick="checkDeliveryPin()">Check Delivery</button>
+          </div>
+          <div id="pinResult" style="font-size:12px;margin-top:6px;font-weight:600;"></div>
+        </div>
+
+        <div class="pd-meta-row" style="margin-top:20px;">
+          <div class="pd-meta-item">${icon('truck')} Free express delivery over â‚¹1,999</div>
+          <div class="pd-meta-item">${icon('refresh')} 15-day hassle-free returns</div>
+          <div class="pd-meta-item">${icon('shield')} 100% verified authentic</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Description and Reviews Tabs -->
+    <div class="tabs" style="margin-top:44px;">
+      <div class="tab ${activeTab==='desc'?'active':''}" id="tabBtnDesc" onclick="setTab('desc')">Product Overview</div>
+      <div class="tab ${activeTab==='reviews'?'active':''}" id="tabBtnReviews" onclick="setTab('reviews')">Customer Reviews (${cachedReviews.length})</div>
+    </div>
+    <div id="tabPanel"></div>
+  `;
+
+  // Render 360 Studio and Tab
+  render360Viewer('galleryMain', product);
+  renderActiveTab();
+}
+
+function pickSize(s){
+  selectedSize = s;
+  document.querySelectorAll('.size-opt').forEach(el => el.classList.toggle('sel', el.dataset.s === s));
+  const err = document.getElementById('sizeErr');
+  if(err) err.innerHTML = '';
+}
+
+async function doAddToCart(){
+  if(!selectedSize){
+    const err = document.getElementById('sizeErr');
+    if(err) err.innerHTML = '<div class="error-msg">Please select a size first.</div>';
+    return;
+  }
+  await addToCart(product.id, selectedSize, 1);
+  toast(`Added to cart (${selectedSize}) â€” ${product.name}`);
+  renderHeader(product.cat);
+}
+
+async function doBuyNow(){
+  if(!selectedSize){
+    const err = document.getElementById('sizeErr');
+    if(err) err.innerHTML = '<div class="error-msg">Please select a size to proceed.</div>';
+    return;
+  }
+  await addToCart(product.id, selectedSize, 1);
+  const user = await loadUser();
+  if(!user){
+    openAuthModal({
+      title: 'Sign In to Buy',
+      subtitle: 'Complete your purchase in one simple step',
+      onSuccess: () => { location.href = 'checkout.html'; }
+    });
+  } else {
+    location.href = 'checkout.html';
+  }
+}
+
+async function doWish(){
+  const ids = await toggleWishlist(product.id);
+  const on = ids.includes(product.id);
+  const btn = document.getElementById('wishBtn');
+  if(btn){
+    btn.classList.toggle('active', on);
+    btn.style.color = on ? 'var(--sale)' : '';
+  }
+  toast(on ? 'Saved to wishlist' : 'Removed from wishlist');
+  renderHeader(product.cat);
+}
+
+function checkDeliveryPin(){
+  const pin = (document.getElementById('pinCheckInput')?.value || '').trim();
+  const res = document.getElementById('pinResult');
+  if(!res) return;
+  if(pin.length === 6 && /^\d+$/.test(pin)){
+    res.style.color = 'var(--ok)';
+    res.innerHTML = `${icon('check')} Express delivery in 2â€“3 business days Â· Free shipping eligible`;
+  } else {
+    res.style.color = 'var(--sale)';
+    res.innerHTML = 'Enter a valid 6-digit postal pincode.';
+  }
+}
+
+function setTab(t){
+  activeTab = t;
+  document.getElementById('tabBtnDesc')?.classList.toggle('active', t === 'desc');
+  document.getElementById('tabBtnReviews')?.classList.toggle('active', t === 'reviews');
+  renderActiveTab();
+}
+
+function renderActiveTab(){
+  const panel = document.getElementById('tabPanel');
+  if(!panel) return;
+
+  if(activeTab === 'desc'){
+    panel.innerHTML = `
+      <div class="tab-panel view-enter">
+        <p class="pd-desc" style="font-size:15px;line-height:1.7;color:var(--ink-70);max-width:760px;">${escapeHtml(product.desc || 'Engineered with premium materials for maximum comfort and durability.')}</p>
+        <div style="margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;">
+          <div style="background:var(--cloud);padding:16px;border-radius:12px;">
+            <div style="font-size:11px;font-weight:700;color:var(--ink-50);text-transform:uppercase;">Material &amp; Craftsmanship</div>
+            <div style="font-weight:600;font-size:14px;margin-top:4px;">Multi-layer Breathable Knit &amp; Responsive EVA Foam</div>
+          </div>
+          <div style="background:var(--cloud);padding:16px;border-radius:12px;">
+            <div style="font-size:11px;font-weight:700;color:var(--ink-50);text-transform:uppercase;">Care &amp; Maintenance</div>
+            <div style="font-weight:600;font-size:14px;margin-top:4px;">Wipe with clean damp cloth; Air dry naturally</div>
+          </div>
+          <div style="background:var(--cloud);padding:16px;border-radius:12px;">
+            <div style="font-size:11px;font-weight:700;color:var(--ink-50);text-transform:uppercase;">Warranty</div>
+            <div style="font-weight:600;font-size:14px;margin-top:4px;">6-Month Manufacturer Sole Warranty</div>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Reviews Tab
+  panel.innerHTML = `
+    <div class="tab-panel view-enter">
+      <div class="review-summary" style="display:flex;gap:24px;align-items:center;flex-wrap:wrap;background:var(--cloud);padding:20px;border-radius:14px;margin-bottom:24px;">
+        <div class="review-score" style="text-align:center;">
+          <div style="font-size:32px;font-weight:800;line-height:1;">${cachedAvgRating.toFixed(1)}</div>
+          <div class="stars" style="color:var(--amber);margin:4px 0;">${stars(cachedAvgRating)}</div>
+          <div style="font-size:12px;color:var(--ink-50);">${cachedReviews.length} Verified Reviews</div>
+        </div>
+        <div style="flex:1;min-width:220px;">
+          <h4 style="margin-bottom:4px;">Verified Customer Feedback</h4>
+          <p style="font-size:13px;color:var(--ink-70);">All reviews are submitted by real verified buyers of ${escapeHtml(product.name)}.</p>
+        </div>
+      </div>
+
+      <div class="panel-write" style="background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:24px;margin-bottom:24px;">
+        <h4 style="margin-bottom:12px;">Write a Review</h4>
+        <div class="field">
+          <label>Your rating</label>
+          <div class="rate-input" id="rateInput">
+            ${[1,2,3,4,5].map(i=>`<span data-v="${i}" onclick="setMyRating(${i})">â˜…</span>`).join('')}
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field"><label>Your Name</label><input id="revName" placeholder="e.g. Priya S."></div>
+          <div class="field"><label>Review Headline</label><input id="revTitle" placeholder="Sum it up in a few words"></div>
+        </div>
+        <div class="field"><label>Your Review</label><textarea id="revBody" placeholder="Comfort, fit, grip, durability..."></textarea></div>
+        <div id="revErr"></div>
+        <button class="btn btn-primary clickable" onclick="submitReview()">Submit Review</button>
+      </div>
+
+      <div class="divider"></div>
+      <div id="reviewList">
+        ${cachedReviews.map(r => `
+          <div class="review-item" style="padding:16px 0;border-bottom:1px solid var(--line);">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+              <span class="stars" style="color:var(--amber);">${stars(r.rating || 5)}</span>
+              <b>${escapeHtml(r.title || 'Verified Purchase')}</b>
+            </div>
+            <div class="r-meta" style="font-size:12px;color:var(--ink-50);margin-bottom:6px;">
+              ${escapeHtml(r.name || 'Verified Buyer')} Â· ${fmtDate(r.at || r.date || Date.now())}
+            </div>
+            <p style="font-size:13.5px;color:var(--ink-70);">${escapeHtml(r.body || '')}</p>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+  document.querySelectorAll('#rateInput span').forEach(s => s.classList.toggle('on', +s.dataset.v <= myRating));
+}
+
+function setMyRating(v){
+  myRating = v;
+  document.querySelectorAll('#rateInput span').forEach(s => s.classList.toggle('on', +s.dataset.v <= v));
+}
+
+async function submitReview(){
+  const name = (document.getElementById('revName')?.value || '').trim() || 'Verified Buyer';
+  const title = (document.getElementById('revTitle')?.value || '').trim();
+  const body = (document.getElementById('revBody')?.value || '').trim();
+  const err = document.getElementById('revErr');
+  
+  if(!body){
+    if(err) err.innerHTML = '<div class="error-msg">Please write a few words about your experience.</div>';
+    return;
+  }
+
+  const rating = myRating || 5;
+  const newRev = {
+    id: 'r-' + Date.now(),
+    name,
+    rating,
+    title: title || 'Great Product',
+    body,
+    at: Date.now()
+  };
+
+  cachedReviews = await addReview(product.id, newRev);
+  cachedAvgRating = cachedReviews.reduce((s,r)=>s+(r.rating||5),0) / cachedReviews.length;
+  
+  toast('Thank you! Your review has been posted.');
+  myRating = 0;
+  
+  document.getElementById('tabBtnReviews').textContent = `Customer Reviews (${cachedReviews.length})`;
+  renderActiveTab();
+}
+</script>
+</body>
+</html>
+

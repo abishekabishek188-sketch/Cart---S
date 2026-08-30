@@ -1,0 +1,108 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CART-S â€” Shop Smart. Shop Simple.</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="hero-eyebrow">New Season Â· Just Landed</div>
+      <h1>Step into<br>what fits <em style="font-style:normal;color:var(--blue-bright);">you</em>.</h1>
+      <p>Footwear, apparel and accessories for men, women and kids â€” plus Ã‰lan, our line made for women, by design.</p>
+      <div class="hero-actions">
+        <a href="collection.html?cat=trending" class="btn btn-accent clickable">Shop Trending <span id="arrowIcon1"></span></a>
+        <a href="collection.html?cat=sale" class="btn btn-ghost clickable" style="color:#fff;border-color:rgba(255,255,255,.4);">View Sale</a>
+      </div>
+    </div>
+    <div class="hero-art" id="heroArt"></div>
+  </div>
+</section>
+
+<div class="strip"><div class="wrap strip-inner">
+  <span><span id="stripIcon1"></span> Free shipping over â‚¹1,999</span>
+  <span><span id="stripIcon2"></span> 15-day easy returns</span>
+  <span><span id="stripIcon3"></span> Secure checkout</span>
+  <span><span id="stripIcon4"></span> 6 stores across India</span>
+</div></div>
+
+<section class="section wrap">
+  <div class="section-head"><div><h2>Shop by Category</h2><p>Every department, one tap away.</p></div></div>
+  <div class="tile-grid" id="catTiles"></div>
+</section>
+
+<section class="section wrap" style="padding-top:0;">
+  <div class="section-head">
+    <div><h2>Trending Right Now</h2><p>What everyone's adding to cart this week.</p></div>
+    <a href="collection.html?cat=trending" class="btn btn-ghost btn-sm clickable">View all <span id="arrowIcon2"></span></a>
+  </div>
+  <div class="product-grid" id="trendingGrid"></div>
+</section>
+
+<section class="section wrap" style="padding-top:0;">
+  <div class="section-head">
+    <div><h2>On Sale</h2><p>Limited-time price drops across the catalog.</p></div>
+    <a href="collection.html?cat=sale" class="btn btn-ghost btn-sm clickable">View all <span id="arrowIcon3"></span></a>
+  </div>
+  <div class="product-grid" id="saleGrid"></div>
+</section>
+
+<section class="section wrap" style="padding-top:0;">
+  <div class="section-head">
+    <div><h2>Ã‰lan <span style="color:var(--amber);">â˜…</span></h2><p>Our line for women â€” by design, not as an afterthought.</p></div>
+    <a href="collection.html?cat=elan" class="btn btn-ghost btn-sm clickable">View all <span id="arrowIcon4"></span></a>
+  </div>
+  <div class="product-grid" id="elanGrid"></div>
+</section>
+
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+(async function(){
+  await initChrome(null);
+  await render();
+})();
+
+async function render(){
+  document.getElementById('heroArt').innerHTML = shoeArt('#F4F6FB','#35B4FF');
+  ['arrowIcon1','arrowIcon2','arrowIcon3','arrowIcon4'].forEach(id=>document.getElementById(id).innerHTML = icon('arrow'));
+  document.getElementById('stripIcon1').innerHTML = icon('truck');
+  document.getElementById('stripIcon2').innerHTML = icon('refresh');
+  document.getElementById('stripIcon3').innerHTML = icon('shield');
+  document.getElementById('stripIcon4').innerHTML = icon('pin');
+
+  const cats = ['men','women','kids','elan'];
+  document.getElementById('catTiles').innerHTML = cats.map(c=>{
+    const sample = PRODUCTS.find(p=>CATEGORY_META[c].match(p));
+    return `<a href="collection.html?cat=${c}" class="cat-tile card-3d clickable">
+      <div class="tile-art rotating-art">${artFor(sample)}</div>
+      <span class="tile-label">${c==='elan'?'Ã‰lan â˜…':CATEGORY_META[c].label}</span>
+    </a>`;
+  }).join('');
+
+  await renderGrid('trendingGrid', PRODUCTS.filter(p=>CATEGORY_META.trending.match(p)).slice(0,4));
+  await renderGrid('saleGrid', PRODUCTS.filter(p=>CATEGORY_META.sale.match(p)).slice(0,4));
+  await renderGrid('elanGrid', PRODUCTS.filter(p=>CATEGORY_META.elan.match(p)).slice(0,4));
+  
+  init3DTilt();
+  initScrollAnimations();
+}
+
+async function renderGrid(hostId, products){
+  const wishlist = await loadWishlist();
+  document.getElementById(hostId).innerHTML = products.map(p=>productCard(p, wishlist)).join('');
+}
+</script>
+</body>
+</html>
+

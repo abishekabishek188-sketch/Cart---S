@@ -1,0 +1,40 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Store Locator â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+<div class="wrap section">
+  <h2 style="margin-bottom:4px;">Find a Store</h2>
+  <p style="color:var(--ink-50);font-size:13.5px;margin-bottom:26px;">CART-S locations across India â€” walk in for fitting and same-day pickup.</p>
+  <div class="store-grid" id="grid"></div>
+</div>
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+(async function(){
+  await initChrome(null);
+  document.getElementById('grid').innerHTML = STORES.map(s=>`
+    <div class="store-card card-3d">
+      <h4>${s.name}</h4>
+      <p>${s.addr}, ${s.city}<br>Hours: ${s.hours}</p>
+      <div class="store-tags">${s.tags.map(t=>`<span class="store-tag">${t}</span>`).join('')}</div>
+      <button class="btn btn-ghost btn-sm btn-block clickable" onclick="toast('This is a demo store â€” directions aren\\'t linked to a real map.')">Get Directions</button>
+    </div>
+  `).join('');
+  init3DTilt();
+  initScrollAnimations();
+})();
+</script>
+</body>
+</html>
+

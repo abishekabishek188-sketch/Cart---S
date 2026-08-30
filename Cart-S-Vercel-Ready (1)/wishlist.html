@@ -1,0 +1,51 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wishlist â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+<div class="wrap section">
+  <h2 style="margin-bottom:22px;">Your Wishlist</h2>
+  <div class="product-grid" id="grid"></div>
+</div>
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+(async function(){
+  await initChrome(null);
+  render();
+})();
+
+async function render(){
+  const ids = await loadWishlist();
+  const grid = document.getElementById('grid');
+  if(ids.length===0){
+    grid.outerHTML = `<div class="empty" id="grid">${icon('empty')}<div>Nothing saved yet.</div>
+      <a href="index.html" class="btn btn-primary btn-sm clickable" style="margin-top:14px;">Browse products</a></div>`;
+    return;
+  }
+  const products = ids.map(productById).filter(Boolean);
+  grid.innerHTML = products.map(p=>productCard(p, ids)).join('');
+  init3DTilt();
+  initScrollAnimations();
+}
+async function removeWish(e, id){
+  e.preventDefault(); e.stopPropagation();
+  await toggleWishlist(id);
+  toast('Removed from wishlist');
+  renderHeader(null);
+  render();
+}
+</script>
+</body>
+</html>
+

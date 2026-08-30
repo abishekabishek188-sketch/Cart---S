@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shop â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="wrap" style="padding-top:26px;">
+  <h2 id="pageTitle" style="font-size:28px;margin-bottom:4px;"></h2>
+  <p id="pageSub" style="color:var(--ink-50);font-size:13.5px;margin-bottom:26px;"></p>
+</div>
+
+<div class="wrap section" style="padding-top:0;">
+  <button class="filter-drawer-toggle clickable" onclick="toggleMobileFilters()">
+    <span>âš¡ Filters &amp; Categories</span>
+    <span id="filterToggleIcon">â–¾</span>
+  </button>
+  <div class="collection-layout">
+    <aside class="filter-sidebar" id="filterSidebar">
+      <div class="filter-box">
+        <h4>Gender</h4>
+        <div class="filter-chip-list" id="fGender"></div>
+      </div>
+      <div class="filter-box">
+        <h4>Price</h4>
+        <div class="filter-chip-list" id="fPrice"></div>
+      </div>
+      <div class="filter-box">
+        <h4>Highlights</h4>
+        <div class="filter-chip-list" id="fTags"></div>
+      </div>
+      <button class="btn btn-ghost btn-sm btn-block clickable" style="margin-top:16px;" onclick="clearFilters()">Clear filters</button>
+    </aside>
+    <div>
+      <div class="collection-top">
+        <span class="result-count" id="resultCount"></span>
+        <select id="sortSelect" onchange="render()">
+          <option value="popular">Sort: Popular</option>
+          <option value="priceLow">Price: Low to High</option>
+          <option value="priceHigh">Price: High to Low</option>
+          <option value="rating">Customer Rating</option>
+        </select>
+      </div>
+      <div class="product-grid" id="grid"></div>
+    </div>
+  </div>
+</div>
+
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+const q = new URLSearchParams(location.search);
+const baseCat = q.get('cat') || 'men';
+let filters = {gender:new Set(), price:null, tags:new Set()};
+
+(async function(){
+  await initChrome(baseCat);
+  document.getElementById('pageTitle').textContent = (baseCat==='elan'?'Ã‰lan':CATEGORY_META[baseCat]?CATEGORY_META[baseCat].label:'Shop');
+  document.getElementById('pageSub').textContent = `Browse the ${ (CATEGORY_META[baseCat]?CATEGORY_META[baseCat].label:'full') } collection.`;
+  buildFilterUI();
+  render();
+})();
+
+function buildFilterUI(){
+  const fGender = document.getElementById('fGender');
+  if(fGender) fGender.innerHTML = ['men','women','kids'].map(g=>`
+    <label class="chk-row"><input type="checkbox" value="${g}" onchange="toggleFilter('gender','${g}')"> ${CATEGORY_META[g]?CATEGORY_META[g].label:g}</label>`).join('');
+  
+  const fPrice = document.getElementById('fPrice');
+  if(fPrice) fPrice.innerHTML = [
+    ['under2000','Under ₹2,000'],['2000to3500','₹2,000 – ₹3,500'],['above3500','Above ₹3,500']
+  ].map(([v,l])=>`<label class="chk-row"><input type="radio" name="price" value="${v}" onchange="setPrice('${v}')"> ${l}</label>`).join('');
+  
+  const fTags = document.getElementById('fTags');
+  if(fTags) fTags.innerHTML = ['sale','new','trending','studio','elan'].map(t=>`
+    <label class="chk-row"><input type="checkbox" value="${t}" onchange="toggleFilter('tags','${t}')"> ${t==='elan'?'Élan ★':(CATEGORY_META[t]?CATEGORY_META[t].label:t)}</label>`).join('');
+}
+function toggleFilter(group, val){
+  if(filters[group].has(val)) filters[group].delete(val); else filters[group].add(val);
+  render();
+}
+function setPrice(v){ filters.price = (filters.price===v)?null:v; render(); }
+function clearFilters(){
+  filters = {gender:new Set(), price:null, tags:new Set()};
+  document.querySelectorAll('.filter-box input').forEach(i=>i.checked=false);
+  render();
+}
+
+async function render(){
+  let list = PRODUCTS.filter(p => CATEGORY_META[baseCat] ? CATEGORY_META[baseCat].match(p) : true);
+  if(filters.gender.size) list = list.filter(p=>filters.gender.has(p.cat));
+  if(filters.tags.size) list = list.filter(p=>[...filters.tags].every(t=>hasTag(p,t)));
+  if(filters.price==='under2000') list = list.filter(p=>p.price<2000);
+  if(filters.price==='2000to3500') list = list.filter(p=>p.price>=2000 && p.price<=3500);
+  if(filters.price==='above3500') list = list.filter(p=>p.price>3500);
+
+  const sort = document.getElementById('sortSelect').value;
+  if(sort==='priceLow') list = list.slice().sort((a,b)=>a.price-b.price);
+  if(sort==='priceHigh') list = list.slice().sort((a,b)=>b.price-a.price);
+  if(sort==='rating') list = list.slice().sort((a,b)=>b.rating-a.rating);
+
+  document.getElementById('resultCount').textContent = `${list.length} product${list.length===1?'':'s'}`;
+  const wishlist = await loadWishlist();
+  const grid = document.getElementById('grid');
+  if(list.length===0){
+    grid.innerHTML = '';
+    grid.parentElement.insertAdjacentHTML('beforeend', '');
+    document.getElementById('grid').outerHTML = `<div class="empty" id="grid">${icon('empty')}<div>No products match these filters.</div><button class="btn btn-ghost btn-sm clickable" style="margin-top:14px;" onclick="clearFilters()">Clear filters</button></div>`;
+    return;
+  }
+  grid.innerHTML = list.map(p=>productCard(p, wishlist)).join('');
+  init3DTilt();
+  initScrollAnimations();
+}
+
+function toggleMobileFilters(){
+  const sb = document.getElementById('filterSidebar');
+  const ic = document.getElementById('filterToggleIcon');
+  if(!sb) return;
+  const isOpen = sb.classList.toggle('open');
+  if(ic) ic.textContent = isOpen ? 'â–²' : 'â–¾';
+}
+</script>
+</body>
+</html>
+

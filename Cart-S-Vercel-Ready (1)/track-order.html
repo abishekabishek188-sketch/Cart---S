@@ -1,0 +1,92 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Track Order â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+<div class="wrap section" style="max-width:720px;">
+  <h2 style="margin-bottom:4px;">Track Order</h2>
+  <p style="color:var(--ink-50);font-size:13.5px;margin-bottom:26px;">Enter your order ID and the email you checked out with.</p>
+
+  <div class="panel-write" style="background:var(--cloud);border-radius:16px;padding:22px;margin-bottom:24px;">
+    <div class="two-col">
+      <div class="field"><label>Order ID</label><input id="tId" placeholder="e.g. CS-2026-10432"></div>
+      <div class="field"><label>Email used at checkout</label><input id="tEmail" placeholder="you@example.com"></div>
+    </div>
+    <div id="tErr"></div>
+    <button class="btn btn-primary clickable" onclick="lookup()">Track Order</button>
+  </div>
+
+  <div id="result"></div>
+</div>
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+let refreshTimer=null;
+(async function(){
+  await initChrome(null);
+  const q = new URLSearchParams(location.search);
+  if(q.get('id')) {
+    document.getElementById('tId').value = q.get('id');
+    lookup(true);
+  }
+  refreshTimer = setInterval(()=>{ if(document.getElementById('result').dataset.orderId) lookup(true); }, 15000);
+})();
+
+async function lookup(silent){
+  const id = document.getElementById('tId').value.trim().toUpperCase();
+  const email = document.getElementById('tEmail').value.trim().toLowerCase();
+  const err = document.getElementById('tErr'); err.innerHTML='';
+  const result = document.getElementById('result');
+  if(!id){ if(!silent) err.innerHTML='<div class="error-msg">Enter an order ID.</div>'; return; }
+  const orders = await loadOrders();
+  const order = orders.find(o=>o.id.toUpperCase()===id);
+  if(!order){ result.innerHTML = `<div class="empty">${icon('empty')}<div>No order found for that ID.</div></div>`; result.dataset.orderId=''; return; }
+  if(!silent && email && order.email!==email){
+    err.innerHTML = '<div class="error-msg">That email doesn\'t match our records for this order.</div>';
+    return;
+  }
+  result.dataset.orderId = order.id;
+  const prog = orderProgress(order);
+  const tl = orderTimeline(order);
+  const pct = Math.round((prog.stageIndex/(ORDER_STAGES.length-1))*100);
+  result.innerHTML = `
+    <div class="panel-write" style="border:1px solid var(--line);border-radius:16px;padding:22px;">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div>
+          <div style="font-family:var(--font-mono);font-size:13px;color:var(--ink-50);">${order.id}</div>
+          <h3 style="font-size:18px;">${prog.status}</h3>
+        </div>
+        <div style="text-align:right;font-size:13px;color:var(--ink-70);">${order.items.length} item${order.items.length===1?'':'s'} Â· ${money(order.total)}</div>
+      </div>
+      <div class="progress-bar"><i style="width:${pct}%;"></i></div>
+      <div style="font-size:12.5px;color:var(--ink-50);">${prog.etaMin!==null?`Next update in about ${Math.ceil(prog.etaMin)} min.`:'Delivered â€” thanks for shopping with us.'}</div>
+      <div class="divider"></div>
+      <div class="tl">
+        ${tl.map(t=>`
+          <div class="tl-item ${t.reached?'reached':'pending'} ${t.current?'current':''}">
+            <b>${t.label}</b>
+            <div class="tl-note">${t.note||'Awaiting this stage.'}</div>
+            ${t.at?`<div class="tl-meta">${fmtDateTime(t.at)}</div>`:''}
+          </div>`).join('')}
+      </div>
+      <div class="divider"></div>
+      <div style="font-size:13px;color:var(--ink-70);">
+        Shipping to: ${escapeHtml(order.shipping ? (order.shipping.line1 + ', ' + order.shipping.city + ' ' + order.shipping.pincode) : order.address ? (order.address.line1 + ', ' + order.address.city + ' ' + order.address.pincode) : 'Customer Address')}
+      </div>
+    </div>
+  `;
+}
+</script>
+</body>
+</html>
+

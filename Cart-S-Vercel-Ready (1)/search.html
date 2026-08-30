@@ -1,0 +1,49 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Search â€” CART-S</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.0">
+<script src="core.js?v=2.0"></script>
+</head>
+<body>
+<div id="siteHeader"></div>
+<div class="wrap section">
+  <h2 id="title" style="margin-bottom:4px;"></h2>
+  <p id="sub" style="color:var(--ink-50);font-size:13.5px;margin-bottom:26px;"></p>
+  <div class="product-grid" id="grid"></div>
+</div>
+<div id="siteFooter"></div>
+<div class="toast" id="toast"><span class="dot"></span><span id="toastMsg"></span></div>
+
+<script>
+(async function(){
+  await initChrome(null);
+  const q = new URLSearchParams(location.search).get('q') || '';
+  document.getElementById('title').textContent = q ? `Results for "${q}"` : 'Search';
+  const term = q.toLowerCase().trim();
+  const results = term ? PRODUCTS.filter(p =>
+    p.name.toLowerCase().includes(term) ||
+    p.cat.toLowerCase().includes(term) ||
+    (p.tags||[]).some(t=>t.includes(term))
+  ) : [];
+  document.getElementById('sub').textContent = `${results.length} product${results.length===1?'':'s'} found`;
+  const wishlist = await loadWishlist();
+  const grid = document.getElementById('grid');
+  if(results.length===0){
+    grid.outerHTML = `<div class="empty" id="grid">${icon('empty')}<div>${q?`Nothing matched "${escapeHtml(q)}".`:'Type something to search.'}</div>
+      <a href="index.html" class="btn btn-primary btn-sm clickable" style="margin-top:14px;">Browse all products</a></div>`;
+    return;
+  }
+  grid.innerHTML = results.map(p=>productCard(p, wishlist)).join('');
+  init3DTilt();
+  initScrollAnimations();
+})();
+</script>
+</body>
+</html>
+
